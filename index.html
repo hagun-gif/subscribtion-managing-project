@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <title>Subscription 24h Alert</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    :root{
+      --bg:#0b0f14; --card:#121822; --muted:#8aa0b4; --text:#e6eef6; --accent:#7cc4ff;
+      --warn:#ffd166; --danger:#ff6b6b; --ok:#6ee7b7; --line:#1f2a37;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans KR", Arial, "Apple SD Gothic Neo";
+      color:var(--text); background:linear-gradient(180deg,#0a0f15, #0b1220 30%, #0b0f14);
+    }
+    header{
+      position:sticky; top:0; z-index:2;
+      backdrop-filter:saturate(140%) blur(8px);
+      background:rgba(10,16,24,.6); border-bottom:1px solid var(--line);
+    }
+    .wrap{max-width:1080px; margin:0 auto; padding:16px}
+    h1{margin:0; font-size:20px; letter-spacing:.3px}
+    .muted{color:var(--muted)}
+    .row{display:flex; gap:12px; flex-wrap:wrap; align-items:center}
+    .spacer{flex:1}
+    button, select, input, textarea{
+      border:1px solid var(--line); background:#0f1520; color:var(--text);
+      padding:10px 12px; border-radius:10px; outline:none; font-size:14px;
+    }
+    button{cursor:pointer; background:#0f172a}
+    button.primary{background:linear-gradient(180deg,#0ea5e9,#0284c7); border:0}
+    button.ghost{background:transparent; border-color:#223146}
+    button.warn{background:#2a2010; border-color:#614d1a}
+    button.danger{background:#2a1210; border-color:#61301a}
+
+    /* 토글 버튼 활성 스타일 */
+    button.toggle { transition: all .15s ease; }
+    button.toggle.active{
+      background:linear-gradient(180deg,#0ea5e9,#0284c7);
+      border-color:transparent;
+      color:#fff;
+      box-shadow:0 0 0 1px rgba(255,255,255,.06) inset, 0 6px 18px rgba(14,165,233,.35);
+    }
+
+    .grid{display:grid; gap:12px}
+    .card{
+      background:linear-gradient(180deg, #0f1724, #0f1a28);
+      border:1px solid var(--line); border-radius:16px; padding:16px;
+      box-shadow:0 10px 30px rgba(0,0,0,.25) inset, 0 10px 24px rgba(0,0,0,.25);
+    }
+    .mini{font-size:12px}
+    .chip{padding:3px 8px; border-radius:999px; border:1px solid var(--line); color:var(--muted); font-size:12px}
+    .chip.ok{color:var(--ok); border-color:#1f3a2d}
+    .chip.warn{color:var(--warn); border-color:#3f3218}
+    .chip.danger{color:var(--danger); border-color:#3f1a18}
+    .list{display:grid; gap:10px; margin-top:12px}
+    .item{display:grid; grid-template-columns: 1fr 120px 140px 120px 160px; gap:10px; align-items:center; padding:14px; border:1px solid var(--line); border-radius:14px; background:#0f1623}
+    @media (max-width:860px){
+      .item{grid-template-columns:1fr 1fr; grid-auto-rows:auto}
+      .hide-sm{display:none}
+    }
+    .title{font-weight:600}
+    .money{font-variant-numeric:tabular-nums}
+    .toolbar{display:flex; gap:10px; flex-wrap:wrap; margin-top:10px}
+    .inline{display:flex; gap:8px; flex-wrap:wrap}
+    .stack{display:grid; gap:8px}
+    .help{font-size:12px; color:var(--muted)}
+    .footer{margin:24px 0 60px; text-align:center; color:var(--muted)}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap row">
+      <h1>Subscription 24h Alert <span class="muted mini">— 로컬 저장 & 브라우저 알림</span></h1>
+      <div class="spacer"></div>
+      <button id="btnPerm" class="ghost">🔔 알림 권한 요청</button>
+      <button id="btnExport" class="ghost">⤴ JSON 내보내기</button>
+      <label class="ghost" style="padding:8px 12px; cursor:pointer">
+        ⤵ JSON 가져오기
+        <input id="importFile" type="file" accept="application/json" style="display:none" />
+      </label>
+    </div>
+  </header>
+
+  <main class="wrap grid">
+    <!-- KPI -->
+    <section class="card">
+      <div class="row">
+        <div>
+          <div class="muted mini">이번 달 예상 지출</div>
+          <div id="kpiMonthly" class="title money">₩0</div>
+        </div>
+        <div>
+          <div class="muted mini">다음 30일 만료 수</div>
+          <div id="kpiSoon" class="title">0건</div>
+        </div>
+        <div>
+          <div class="muted mini">자동 갱신 비율</div>
+          <div id="kpiAuto" class="title">0%</div>
+        </div>
+        <div class="spacer"></div>
+        <div class="chip">임박 ≤7일</div>
+        <div id="badgeNow" class="chip ok hide-sm">Ready</div>
+      </div>
+    </section>
+
+    <!-- Editor -->
+    <section class="card">
+      <div class="row" style="align-items:flex-end">
+        <div class="stack" style="min-width:220px; flex:1">
+          <label class="mini muted">서비스명</label>
+          <input id="fName" placeholder="예: Netflix" />
+        </div>
+        <div class="stack" style="width:160px">
+          <label class="mini muted">금액 (KRW)</label>
+          <input id="fAmount" type="number" min="0" step="100" placeholder="13500" />
+        </div>
+        <div class="stack" style="width:160px">
+          <label class="mini muted">주기</label>
+          <select id="fCycle">
+            <option value="monthly">월간</option>
+            <option value="yearly">연간</option>
+            <option value="weekly">주간</option>
+            <option value="quarterly">분기</option>
+            <option value="one_time">일회성</option>
+            <option value="custom_days">커스텀(일)</option>
+          </select>
+        </div>
+        <div class="stack" style="width:140px" id="wrapCustomDays" hidden>
+          <label class="mini muted">커스텀 일수</label>
+          <input id="fCustomDays" type="number" min="1" step="1" value="30" />
+        </div>
+
+        <!-- yyyyMMdd + HH:MM 입력 -->
+        <div class="stack" style="min-width:260px">
+          <label class="mini muted">다음 갱신(만료)일</label>
+          <div class="row" style="gap:8px">
+            <input id="fNextYmd" inputmode="numeric" pattern="\d{8}" maxlength="8"
+                   placeholder="yyyymmdd" style="width:140px" />
+            <input id="fNextTime" type="time" value="00:00" style="width:110px" />
+          </div>
+          <div class="help">예) 20251203 · 시간 미입력 시 00:00</div>
+        </div>
+
+        <div class="stack">
+          <label class="mini muted">자동 갱신</label>
+          <select id="fAuto">
+            <option value="true" selected>예</option>
+            <option value="false">아니오</option>
+          </select>
+        </div>
+        <div class="stack">
+          <label class="mini muted">24시간 전 알림</label>
+          <select id="fNotify">
+            <option value="true" selected>사용</option>
+            <option value="false">미사용</option>
+          </select>
+        </div>
+        <div class="stack" style="width:140px">
+          <button id="btnSave" class="primary">저장/업데이트</button>
+          <div class="help" id="editHint">신규 저장</div>
+        </div>
+      </div>
+      <div class="help" style="margin-top:8px">팁: 브라우저 알림은 탭이 열려 있을 때 정확합니다. PWA 설치 시 일부 브라우저에서 더 안정적입니다.</div>
+    </section>
+
+    <!-- Toolbar -->
+    <section class="row toolbar">
+      <div class="inline">
+        <button id="btnFilterImminent" class="ghost toggle">임박만(≤7일)</button>
+        <button id="btnHideAuto" class="ghost toggle">자동갱신 숨기기</button>
+      </div>
+      <div class="inline">
+        <select id="sortKey">
+          <option value="nextRenewalDate">정렬: 갱신일</option>
+          <option value="amount">정렬: 금액</option>
+          <option value="serviceName">정렬: 서비스명</option>
+        </select>
+        <select id="sortOrder">
+          <option value="asc">오름차순</option>
+          <option value="desc">내림차순</option>
+        </select>
+      </div>
+      <div class="spacer"></div>
+      <input id="search" placeholder="검색: 서비스명/메모" style="min-width:240px" />
+    </section>
+
+    <!-- List -->
+    <section class="list" id="list"></section>
+
+    <div class="footer mini">Made for Cursor • LocalStorage only • Notifications API</div>
+  </main>
+
+  <script src="./main.js"></script>
+</body>
+</html>
